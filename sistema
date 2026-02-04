@@ -1,0 +1,174 @@
+<!DOCTYPE html><html lang="pt-BR">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Sistema WL</title>
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+body { font-family: Arial, sans-serif; background: #f5f5f5; margin:0; padding:0; }
+header { background:#333; color:#fff; padding:10px; text-align:center; }
+.container { max-width: 1000px; margin: 20px auto; background: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 0 10px #aaa; }
+input, select, button { width: 100%; margin:5px 0; padding:8px; }
+table { width:100%; border-collapse: collapse; margin-top:10px; }
+th, td { border:1px solid #ccc; padding:5px; text-align:center; position: relative; }
+nav { display:flex; justify-content: space-around; margin-bottom:10px; flex-wrap: wrap; }
+nav button { flex:1; margin:2px; padding:10px; cursor:pointer; }
+section { display:none; }
+section.active { display:block; }
+canvas { margin-top:20px; }
+button.deleteBtn { color:red; font-weight:bold; cursor:pointer; border:none; background:none; font-size:12px; position:absolute; top:2px; right:2px; }
+</style>
+</head>
+<body>
+<header><h1>Sistema WL</h1></header>
+<div class="container">
+<nav>
+<button onclick="mostrarSecao('estoque')">Estoque</button>
+<button onclick="mostrarSecao('compras')">Compras</button>
+<button onclick="mostrarSecao('vendas')">Vendas WL</button>
+<button onclick="mostrarSecao('despesas')">Despesas</button>
+<button onclick="mostrarSecao('relatorios')">Relatórios</button>
+</nav><section id="estoque">
+<h2>Cadastro de Produtos</h2>
+<input type="text" id="produtoNome" placeholder="Nome do produto">
+<input type="text" id="fornecedorNome" placeholder="Fornecedor">
+<input type="text" id="tipoMaterial" placeholder="Tipo de material">
+<input type="number" id="precoVenda" placeholder="Preço unitário de venda" step="0.01">
+<button id="btnAddProduto">Adicionar Produto</button>
+<table>
+<thead><tr><th>Produto</th><th>Fornecedor</th><th>Tipo</th><th>Qtd em Estoque</th><th>Preço Unit.</th></tr></thead>
+<tbody id="tabelaEstoque"></tbody>
+</table>
+</section><section id="compras">
+<h2>Registrar Compra</h2>
+<select id="produtoCompra"></select>
+<input type="number" id="quantidadeCompra" placeholder="Quantidade" step="1">
+<input type="number" id="precoCompra" placeholder="Preço unitário da compra" step="0.01">
+<input type="number" id="freteCompra" placeholder="Frete (0 se não houver)" step="0.01">
+<button id="btnRegistrarCompra">Registrar Compra</button>
+<table>
+<thead><tr><th>Produto</th><th>Fornecedor</th><th>Tipo</th><th>Qtd Comprada</th><th>Preço Compra</th><th>Frete</th></tr></thead>
+<tbody id="tabelaCompras"></tbody>
+</table>
+</section><section id="vendas">
+<h2>Registrar Venda WL</h2>
+<select id="produtoVenda"></select>
+<input type="number" id="quantidadeVenda" placeholder="Quantidade" step="1">
+<button id="btnRegistrarVenda">Registrar Venda</button>
+<table>
+<thead><tr><th>Produto</th><th>Qtd</th><th>Preço Unit.</th><th>Preço Total</th><th>Fornecedor</th><th>Tipo</th></tr></thead>
+<tbody id="tabelaVendas"></tbody>
+</table>
+</section><section id="despesas">
+<h2>Registrar Despesa</h2>
+<input type="text" id="descricaoDespesa" placeholder="Descrição">
+<input type="text" id="fornecedorDespesa" placeholder="Fornecedor">
+<input type="number" id="valorDespesa" placeholder="Valor" step="0.01">
+<button id="btnRegistrarDespesa">Registrar Despesa</button>
+<table>
+<thead><tr><th>Descrição</th><th>Fornecedor</th><th>Valor</th></tr></thead>
+<tbody id="tabelaDespesas"></tbody>
+</table>
+</section><section id="relatorios">
+<h2>Relatórios</h2>
+<h3>Saldo Total: R$ <span id="saldoTotal">0.00</span></h3>
+<select id="filtroRelatorio">
+<option value="tudo">Todos</option>
+<option value="produto">Por Produto</option>
+<option value="fornecedor">Por Fornecedor</option>
+<option value="precoVenda">Por Preço de Venda</option>
+</select>
+<button id="btnExportar">Exportar Relatório para Excel</button>
+<canvas id="graficoFinanceiro" height="150"></canvas>
+<canvas id="graficoEstoqueRelatorio" height="150"></canvas>
+<canvas id="graficoPizzaVendas" height="150"></canvas>
+<div id="resumoEstoque"></div>
+<div id="resumoVendas"></div>
+</section>
+</div><script>
+let produtos = [];
+let compras = [];
+let vendas = [];
+let despesas = [];
+
+function mostrarSecao(id){
+  document.querySelectorAll('section').forEach(s=>s.style.display='none');
+  document.getElementById(id).style.display='block';
+  atualizarTudo();
+}
+
+function atualizarTudo(){
+  // Atualiza selects e tabelas
+  let selCompra = document.getElementById('produtoCompra');
+  let selVenda = document.getElementById('produtoVenda');
+  selCompra.innerHTML=''; selVenda.innerHTML='';
+  produtos.forEach((p,i)=>{
+    let opt = document.createElement('option'); opt.value=i; opt.text=p.nome; selCompra.add(opt.cloneNode(true)); selVenda.add(opt.cloneNode(true));
+  });
+
+  let tbEstoque = document.getElementById('tabelaEstoque'); tbEstoque.innerHTML='';
+  produtos.forEach((p,i)=>{
+    let tr = document.createElement('tr');
+    tr.innerHTML=`<td>${p.nome}</td><td>${p.fornecedor}</td><td>${p.tipo}</td><td>${p.qtd}</td><td>${p.preco.toFixed(2)}</td>`;
+    tbEstoque.appendChild(tr);
+  });
+
+  // Atualiza saldo
+  let totalCompras = compras.reduce((a,c)=>a+c.total,0);
+  let totalVendas = vendas.reduce((a,v)=>a+v.total,0);
+  let totalDespesas = despesas.reduce((a,d)=>a+d.valor,0);
+  document.getElementById('saldoTotal').innerText=(totalVendas - totalCompras - totalDespesas).toFixed(2);
+}
+
+function adicionarProduto(){
+  let nome=document.getElementById('produtoNome').value;
+  let fornecedor=document.getElementById('fornecedorNome').value;
+  let tipo=document.getElementById('tipoMaterial').value;
+  let preco=parseFloat(document.getElementById('precoVenda').value);
+  if(nome && fornecedor && tipo && preco){
+    produtos.push({nome, fornecedor, tipo, preco, qtd:0});
+    atualizarTudo();
+    document.getElementById('produtoNome').value=''; document.getElementById('fornecedorNome').value=''; document.getElementById('tipoMaterial').value=''; document.getElementById('precoVenda').value='';
+  } else alert('Preencha todos os campos');
+}
+
+function registrarCompra(){
+  let idx=document.getElementById('produtoCompra').value;
+  let qtd=parseInt(document.getElementById('quantidadeCompra').value);
+  let preco=parseFloat(document.getElementById('precoCompra').value);
+  let frete=parseFloat(document.getElementById('freteCompra').value)||0;
+  if(idx>=0 && qtd>0 && preco>=0){
+    produtos[idx].qtd+=qtd;
+    compras.push({produto:produtos[idx].nome,qtd,preco,frete,total:qtd*preco+frete});
+    atualizarTudo();
+  } else alert('Preencha corretamente os campos');
+}
+
+function registrarVenda(){
+  let idx=document.getElementById('produtoVenda').value;
+  let qtd=parseInt(document.getElementById('quantidadeVenda').value);
+  if(idx>=0 && qtd>0 && produtos[idx].qtd>=qtd){
+    produtos[idx].qtd-=qtd;
+    vendas.push({produto:produtos[idx].nome,qtd,precoUnit:produtos[idx].preco,total:qtd*produtos[idx].preco,fornecedor:produtos[idx].fornecedor,tipo:produtos[idx].tipo});
+    atualizarTudo();
+  } else alert('Quantidade inválida ou estoque insuficiente');
+}
+
+function registrarDespesa(){
+  let desc=document.getElementById('descricaoDespesa').value;
+  let forn=document.getElementById('fornecedorDespesa').value;
+  let valor=parseFloat(document.getElementById('valorDespesa').value);
+  if(desc && forn && valor>=0){
+    despesas.push({descricao:desc,fornecedor:forn,valor});
+    atualizarTudo();
+  } else alert('Preencha corretamente os campos');
+}
+
+document.addEventListener('DOMContentLoaded',()=>{ mostrarSecao('estoque');
+  document.getElementById('btnAddProduto').addEventListener('click', adicionarProduto);
+  document.getElementById('btnRegistrarCompra').addEventListener('click', registrarCompra);
+  document.getElementById('btnRegistrarVenda').addEventListener('click', registrarVenda);
+  document.getElementById('btnRegistrarDespesa').addEventListener('click', registrarDespesa);
+});
+</script></body>
+</html>
